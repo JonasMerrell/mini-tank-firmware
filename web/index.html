@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14171c">
+<title>Mini Tank</title>
+<style>
+:root{--bg:#14171c;--panel:#1e232b;--line:#2c333d;--fg:#e8ecf1;--dim:#8a94a3;--acc:#4fa3ff;--ok:#3ccf7a;--warn:#ffb020;--bad:#ff4d4d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.batt{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.cell{width:34px;height:16px;border:2px solid var(--dim);border-radius:3px;position:relative;padding:1px}
+.cell::after{content:"";position:absolute;right:-5px;top:3px;width:3px;height:6px;background:var(--dim);border-radius:0 1px 1px 0}
+.cell i{display:block;height:100%;width:0;background:var(--ok);border-radius:1px;transition:width .5s}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none}
+.dot.on{background:var(--ok)}
+.grow{flex:1}
+button,select,input{font:inherit;color:var(--fg)}
+button{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:38px;touch-action:manipulation}
+button:active{background:var(--line)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{border-color:var(--bad);color:var(--bad)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-height:34px;padding:6px 10px}
+.seg button.sel{background:var(--acc);color:#fff}
+#banner{display:none;text-align:center;padding:6px;font-weight:600}
+#banner.show{display:block}
+#banner.warn{background:var(--warn);color:#000}#banner.bad{background:var(--bad);color:#fff}#banner.info{background:var(--line)}
+main{flex:1;position:relative;touch-action:none;display:flex;align-items:center;justify-content:center;gap:6vw}
+.pad{position:relative;width:min(78vw,62vh);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#232933 0,#1a1e25 70%);border:2px solid var(--line);touch-action:none}
+.pad::before,.pad::after{content:"";position:absolute;background:var(--line)}
+.pad::before{left:50%;top:8%;bottom:8%;width:1px}.pad::after{top:50%;left:8%;right:8%;height:1px}
+.knob{position:absolute;left:50%;top:50%;width:28%;aspect-ratio:1;margin:-14% 0 0 -14%;border-radius:50%;background:var(--acc);box-shadow:0 4px 18px #0008;z-index:1;pointer-events:none;transition:transform .08s}
+.knob.held{transition:none}
+.rail{position:relative;width:min(26vw,120px);height:min(70vh,440px);border-radius:24px;background:#1a1e25;border:2px solid var(--line);touch-action:none}
+.rail::after{content:"";position:absolute;left:10%;right:10%;top:50%;height:1px;background:var(--line)}
+.rail .knob{width:84%;aspect-ratio:auto;height:22%;margin:0;left:8%;top:39%;border-radius:16px}
+.lbl{position:absolute;bottom:-26px;left:0;right:0;text-align:center;color:var(--dim);font-size:13px}
+footer{display:flex;gap:14px;justify-content:center;padding:6px 10px 10px;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.quick{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}
+.quick input{width:90px}
+input[type=range]{accent-color:var(--acc);touch-action:pan-y}
+/* settings sheet */
+#sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;padding:calc(env(safe-area-inset-top) + 8px) 14px calc(env(safe-area-inset-bottom) + 30px);touch-action:pan-y;user-select:text;-webkit-user-select:text}
+#sheet.open{display:block}
+#sheet h2{font-size:18px;margin:6px 0 10px;display:flex;align-items:center;gap:10px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 12px}
+summary{padding:12px 0;font-weight:600;cursor:pointer}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0;flex-wrap:wrap}
+.row label{flex:1;min-width:130px;color:var(--dim)}
+.row output{min-width:52px;text-align:right;font-variant-numeric:tabular-nums}
+.row input[type=range]{flex:2;min-width:140px}
+.row input[type=text],.row input[type=password],.row input[type=number]{flex:2;min-width:140px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.trim{border-top:1px solid var(--line);padding:6px 0 10px}
+.trim h3{margin:8px 0;font-size:15px;display:flex;gap:8px;align-items:center}
+.us{font-size:22px;font-weight:700;min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
+.hint{color:var(--dim);font-size:13px;margin:6px 0 10px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:10px;display:none;z-index:9;max-width:90vw;text-align:center}
+#dirty{color:var(--warn);font-size:13px;display:none}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="link" title="connection"></span>
+  <div class="batt"><div class="cell"><i id="bbar"></i></div><span id="bv">--.-- V</span><span id="bp" style="color:var(--dim)"></span></div>
+  <div class="grow"></div>
+  <div class="quick">Speed <input type="range" id="qspeed" min="10" max="100" step="5"><span id="qsv"></span></div>
+  <div class="seg" id="modeSeg"><button data-m="arcade">Stick</button><button data-m="tank">Tank</button></div>
+  <button id="gear" aria-label="settings">&#9881;</button>
+</header>
+<div id="banner"></div>
+<main id="stage">
+  <div class="pad" id="pad"><div class="knob" id="knob"></div></div>
+  <div class="rail" id="railL" style="display:none"><div class="knob"></div><div class="lbl">LEFT</div></div>
+  <div class="rail" id="railR" style="display:none"><div class="knob"></div><div class="lbl">RIGHT</div></div>
+</main>
+<footer><span id="fL">L ----</span><span id="fR">R ----</span><span id="fS">...</span></footer>
+
+<div id="sheet">
+  <h2><button id="close">&larr; Drive</button> Settings <span id="dirty">&bull; unsaved</span></h2>
+  <div class="btns"><button class="pri" id="save">Save to tank</button><button id="revert">Revert</button><button id="defaults">Defaults</button></div>
+
+  <details open><summary>Driving</summary>
+    <div class="row"><label for="s_max">Speed limit</label><input type="range" id="s_max" min="10" max="100" step="5"><output id="o_max"></output></div>
+    <div class="row"><label for="s_expo">Expo (fine control near centre)</label><input type="range" id="s_expo" min="0" max="90" step="5"><output id="o_expo"></output></div>
+    <div class="row"><label for="s_turn">Turn rate (stick mode)</label><input type="range" id="s_turn" min="20" max="100" step="5"><output id="o_turn"></output></div>
+    <div class="row"><label for="s_accel">Acceleration ramp</label><input type="range" id="s_accel" min="0" max="20" step="1"><output id="o_accel"></output></div>
+    <div class="row"><label for="s_idle">Cut servo pulses when stopped (no creep)</label><input type="checkbox" id="s_idle"></div>
+  </details>
+
+  <details id="trimBox"><summary>Servo trim &amp; direction</summary>
+    <p class="hint">While this section is open both tracks get only their stop pulse. Lift the tank (tracks off the table). For each side: tap <b>+1/+10</b> until the track just starts creeping forward and tap <i>Creeps fwd</i>, then <b>&minus;</b> until it creeps backward and tap <i>Creeps back</i>, then <i>Use midpoint</i>. Then <b>Save to tank</b>.</p>
+    <div id="trims"></div>
+  </details>
+
+  <details><summary>Battery</summary>
+    <div class="row"><label>Pack voltage now</label><output id="o_bnow" style="min-width:90px"></output></div>
+    <div class="row"><label for="s_warn">Warning below</label><input type="range" id="s_warn" min="60" max="76" step="1"><output id="o_warn"></output></div>
+    <div class="row"><label for="s_cut">Stop driving below</label><input type="range" id="s_cut" min="56" max="72" step="1"><output id="o_cut"></output></div>
+    <div class="row"><label for="bmeas">Multimeter reading (V)</label><input type="number" id="bmeas" step="0.01" min="4" max="9" inputmode="decimal"><button id="bcal">Calibrate</button></div>
+    <p class="hint">Calibrate with the pack connected, measured at the pack terminals, then Save.</p>
+  </details>
+
+  <details><summary>Wi-Fi</summary>
+    <div class="row"><label>Now</label><output id="o_wifi" style="flex:2;text-align:left"></output></div>
+    <div class="row"><label for="w_ssid">Home network (blank = access point only)</label><input type="text" id="w_ssid" autocomplete="off" autocapitalize="none"></div>
+    <div class="row"><label for="w_pass">Home password</label><input type="password" id="w_pass" autocomplete="off"></div>
+    <div class="row"><label for="w_ap">New AP password (8+, blank = keep)</label><input type="password" id="w_ap" autocomplete="off"></div>
+    <p class="hint">If the home network can't be reached within ~12 s at power-up the tank falls back to its own access point.</p>
+    <div class="btns"><button id="wsave">Save Wi-Fi &amp; reboot</button><button class="danger" id="reboot">Reboot</button></div>
+  </details>
+  <p class="hint" id="fw"></p>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let ws=null,connected=false,cfg=null,wifi=null,st=null;
+let mode=localStorage.getItem("mode")||"arcade";
+let cmd={x:0,y:0,l:0,r:0},lastSend=0,sheetOpen=false;
+const marks=[{},{}];
+
+// ---------- link ----------
+function connect(){
+  ws=new WebSocket(`ws://${location.host||"192.168.4.1"}/ws`);
+  ws.onopen=()=>{connected=true;$("link").classList.add("on");send({t:"hello"});banner()};
+  ws.onclose=()=>{connected=false;$("link").classList.remove("on");st=null;banner();setTimeout(connect,700)};
+  ws.onerror=()=>ws.close();
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
+    if(m.t==="st"){st=m;showStatus()}
+    else if(m.t==="cfg"){cfg=m.cfg;wifi=m.wifi;fillSettings();$("fw").textContent=`Firmware ${m.fw}`}
+    else if(m.t==="msg")toast(m.text);
+  };
+}
+function send(o){if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}return false}
+const r2=v=>Math.round(v*100)/100;
+function sendDrive(){
+  lastSend=performance.now();
+  if(sheetOpen){send({t:"p"});return}
+  if(mode==="tank")send({t:"k",l:r2(cmd.l),r:r2(cmd.r)});else send({t:"d",x:r2(cmd.x),y:r2(cmd.y)});
+}
+// heartbeat: always 20 Hz, so the tank's 300 ms failsafe never trips while the page is up
+setInterval(()=>{if(performance.now()-lastSend>45)sendDrive();if(trimActive())send({t:"cal"})},50);
+function nudge(){if(performance.now()-lastSend>20)sendDrive()}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){zero();send({t:"stop"})}});
+window.addEventListener("pagehide",()=>send({t:"stop"}));
+
+// ---------- status ----------
+let warned=false;
+function showStatus(){
+  const v=parseFloat(st.v);
+  if(st.b==="nopack"){$("bv").textContent="USB";$("bp").textContent="no pack";$("bbar").style.width="0"}
+  else{$("bv").textContent=v.toFixed(2)+" V";$("bp").textContent=st.pct+"%";
+    const b=$("bbar");b.style.width=Math.max(4,st.pct)+"%";
+    b.style.background=st.b==="ok"?"var(--ok)":st.b==="warn"?"var(--warn)":"var(--bad)"}
+  $("o_bnow").textContent=st.b==="nopack"?"no pack":v.toFixed(2)+" V";
+  $("fL").textContent="L "+(st.us[0]||"off")+(st.us[0]?" µs":"");
+  $("fR").textContent="R "+(st.us[1]||"off")+(st.us[1]?" µs":"");
+  $("fS").textContent=st.test?"TEST":st.cal?"TRIM MODE":st.fs?"stopped":"driving";
+  if(st.b==="warn"&&!warned){warned=true;navigator.vibrate&&navigator.vibrate([200,100,200])}
+  if(st.b==="ok")warned=false;
+  banner();
+}
+function banner(){
+  const b=$("banner");let c="",t="";
+  if(!connected){c="info";t="Connecting to tank…"}
+  else if(st&&st.b==="cutoff"){c="bad";t="Battery empty: driving stopped. Charge the pack."}
+  else if(st&&st.b==="warn"){c="warn";t="Low battery: head home"}
+  else if(st&&st.n>1){c="info";t=`${st.n} phones connected: last command wins`}
+  b.className=c?"show "+c:"";b.textContent=t;
+}
+let toastT;function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>e.style.display="none",2600)}
+
+// ---------- controls ----------
+function setMode(m){mode=m;localStorage.setItem("mode",m);
+  document.querySelectorAll("#modeSeg button").forEach(b=>b.classList.toggle("sel",b.dataset.m===m));
+  $("pad").style.display=m==="arcade"?"":"none";
+  $("railL").style.display=$("railR").style.display=m==="tank"?"":"none";zero()}
+document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function zero(){cmd={x:0,y:0,l:0,r:0};
+  const k=$("knob");k.classList.remove("held");k.style.transform="";
+  document.querySelectorAll(".rail .knob").forEach(k=>{k.classList.remove("held");k.style.transform=""});sendDrive()}
+
+// stick (arcade)
+(()=>{const pad=$("pad"),knob=$("knob");let pid=null;
+  function move(e){const r=pad.getBoundingClientRect(),R=r.width/2;
+    let dx=(e.clientX-r.left-R)/R,dy=(e.clientY-r.top-R)/R;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}
+    cmd.x=dx;cmd.y=-dy;knob.style.transform=`translate(${dx*R*0.72}px,${dy*R*0.72}px)`;nudge()}
+  pad.addEventListener("pointerdown",e=>{if(pid!==null)return;pid=e.pointerId;pad.setPointerCapture(pid);knob.classList.add("held");move(e)});
+  pad.addEventListener("pointermove",e=>{if(e.pointerId===pid)move(e)});
+  const end=e=>{if(e.pointerId!==pid)return;pid=null;cmd.x=cmd.y=0;knob.classList.remove("held");knob.style.transform="";sendDrive()};
+  pad.addEventListener("pointerup",end);pad.addEventListener("pointercancel",end);pad.addEventListener("lostpointercapture",end);
+})();
+// two rails (tank)
+function rail(el,key){const knob=el.querySelector(".knob");let pid=null;
+  function move(e){const r=el.getBoundingClientRect(),H=r.height/2;let d=(e.clientY-r.top-H)/(H*0.78);d=Math.max(-1,Math.min(1,d));
+    cmd[key]=-d;knob.style.transform=`translateY(${d*H*0.78}px)`;nudge()}
+  el.addEventListener("pointerdown",e=>{if(pid!==null)return;pid=e.pointerId;el.setPointerCapture(pid);knob.classList.add("held");move(e)});
+  el.addEventListener("pointermove",e=>{if(e.pointerId===pid)move(e)});
+  const end=e=>{if(e.pointerId!==pid)return;pid=null;cmd[key]=0;knob.classList.remove("held");knob.style.transform="";sendDrive()};
+  el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);el.addEventListener("lostpointercapture",end);
+}
+rail($("railL"),"l");rail($("railR"),"r");
+document.addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("gesturestart",e=>e.preventDefault());
+
+// ---------- settings ----------
+let dirty=false;function setDirty(d){dirty=d;$("dirty").style.display=d?"inline":"none"}
+function sendCfg(part){send({t:"set",cfg:part});setDirty(true)}
+const sliders=[ // id, cfg key, ui->cfg, cfg->ui, label
+  ["s_max","max_speed",v=>v/100,v=>Math.round(v*100),v=>v+"%"],
+  ["s_expo","expo",v=>v/100,v=>Math.round(v*100),v=>v+"%"],
+  ["s_turn","turn_rate",v=>v/100,v=>Math.round(v*100),v=>v+"%"],
+  ["s_accel","accel",v=>v,v=>Math.round(v),v=>v==0?"off":Math.round(1000/v)+" ms"],
+  ["s_warn","warn_v",v=>v/10,v=>Math.round(v*10),v=>(v/10).toFixed(1)+" V"],
+  ["s_cut","cut_v",v=>v/10,v=>Math.round(v*10),v=>(v/10).toFixed(1)+" V"],
+];
+for(const [id,key,toCfg,,lab] of sliders){const el=$(id),o=$("o"+id.slice(1));
+  el.addEventListener("input",()=>{o.textContent=lab(+el.value);if(id==="s_max")syncQuick(+el.value);sendCfg({[key]:toCfg(+el.value)})})}
+$("s_idle").onchange=e=>sendCfg({idle_off:e.target.checked});
+function syncQuick(v){$("qspeed").value=v;$("qsv").textContent=v+"%"}
+$("qspeed").addEventListener("input",e=>{const v=+e.target.value;$("qsv").textContent=v+"%";$("s_max").value=v;$("o_max").textContent=v+"%";sendCfg({max_speed:v/100})});
+
+function fillSettings(){
+  for(const [id,key,,toUi,lab] of sliders){const v=toUi(cfg[key]);$(id).value=v;$("o"+id.slice(1)).textContent=lab(v)}
+  $("s_idle").checked=cfg.idle_off;syncQuick(Math.round(cfg.max_speed*100));
+  if(wifi){$("o_wifi").textContent=wifi.mode==="sta"?`joined "${wifi.sta_ssid}" (${wifi.ip})`:`access point "${wifi.ap_ssid}" (${wifi.ip})`;
+    if(document.activeElement!==$("w_ssid"))$("w_ssid").value=wifi.sta_ssid||""}
+  buildTrims();
+}
+function driveCfg(i,patch){const d=cfg.drive.map(x=>({...x}));Object.assign(d[i],patch);cfg.drive=d;sendCfg({drive:d});buildTrims()}
+function buildTrims(){const box=$("trims");box.innerHTML="";
+  cfg.drive.forEach((d,i)=>{const side=i?"Right":"Left",m=marks[i];
+    const el=document.createElement("div");el.className="trim";
+    el.innerHTML=`<h3>${side} track</h3>
+      <div class="row"><button data-d="-10">&minus;10</button><button data-d="-1">&minus;1</button><span class="us">${d.center} µs</span><button data-d="1">+1</button><button data-d="10">+10</button></div>
+      <div class="row"><button data-k="f">Creeps fwd${m.f?" ("+m.f+")":""}</button><button data-k="b">Creeps back${m.b?" ("+m.b+")":""}</button><button data-k="mid" ${m.f&&m.b?"":"disabled"}>Use midpoint</button></div>
+      <div class="row"><label>Deadband (start offset)</label><input type="range" min="0" max="80" step="1" value="${d.deadband}" data-k="db"><output>${d.deadband} µs</output></div>
+      <div class="row"><label>Reversed</label><input type="checkbox" data-k="rev" ${d.reverse?"checked":""}></div>
+      <div class="row"><label>Test (1 s at 30%)</label><button data-t="-1">&#9664; back</button><button data-t="1">fwd &#9654;</button></div>`;
+    el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>driveCfg(i,{center:d.center+(+b.dataset.d)}));
+    el.querySelector("[data-k=f]").onclick=()=>{m.f=d.center;buildTrims()};
+    el.querySelector("[data-k=b]").onclick=()=>{m.b=d.center;buildTrims()};
+    el.querySelector("[data-k=mid]").onclick=()=>{const c=Math.round((m.f+m.b)/2),db=Math.max(0,Math.round(Math.abs(m.f-m.b)/2)-2);marks[i]={};driveCfg(i,{center:c,deadband:db});toast(`${side}: centre ${c} µs, deadband ${db} µs`)};
+    const db=el.querySelector("[data-k=db]");db.oninput=()=>{db.nextElementSibling.textContent=db.value+" µs"};db.onchange=()=>driveCfg(i,{deadband:+db.value});
+    el.querySelector("[data-k=rev]").onchange=e=>driveCfg(i,{reverse:e.target.checked});
+    el.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>send({t:"test",ch:i,v:0.3*(+b.dataset.t),ms:1000}));
+    box.appendChild(el)});
+}
+const trimActive=()=>sheetOpen&&$("trimBox").open;
+$("gear").onclick=()=>{zero();sheetOpen=true;$("sheet").classList.add("open")};
+$("close").onclick=()=>{sheetOpen=false;$("sheet").classList.remove("open");if(dirty)toast("Settings not saved yet: they're lost at power-off")};
+$("save").onclick=()=>{send({t:"save"});setDirty(false)};
+$("revert").onclick=()=>{send({t:"load"});setDirty(false)};
+$("defaults").onclick=()=>{if(confirm("Load default settings (trim too)?")){send({t:"defaults"});setDirty(true)}};
+$("bcal").onclick=()=>{const v=parseFloat($("bmeas").value);if(v>0){send({t:"bcal",v});setDirty(true)}};
+$("wsave").onclick=()=>{const o={t:"wifi",ssid:$("w_ssid").value.trim(),pass:$("w_pass").value};const ap=$("w_ap").value;
+  if(ap){if(ap.length<8){toast("AP password needs 8+ characters");return}o.ap_pass=ap}
+  if(confirm("Save Wi-Fi and reboot the tank?"))send(o)};
+$("reboot").onclick=()=>{if(confirm("Reboot the tank?"))send({t:"reboot"})};
+
+setMode(mode);connect();
+</script>
+</body>
+</html>
