@@ -106,7 +106,8 @@ void update(uint32_t now, bool allowed) {
   int tch;
   float tv;
   portENTER_CRITICAL(&mux);
-  fs = !haveCmd || (now - lastCmdMs > FAILSAFE_MS);
+  // Signed: a command handled after the loop read `now` is stamped later than it.
+  fs = !haveCmd || (int32_t)(now - lastCmdMs) > (int32_t)FAILSAFE_MS;
   cal = calUntil && (int32_t)(calUntil - now) > 0;
   if (!cal) calUntil = 0;
   tst = testCh >= 0 && (int32_t)(testUntil - now) > 0;

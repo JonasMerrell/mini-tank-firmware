@@ -59,7 +59,8 @@ void update(uint32_t now, bool allowed) {
   float dt = (now - lastUpdate) / 1000.0f;
   lastUpdate = now;
   if (!enabled) return;
-  if (now - lastCmd > FAILSAFE_MS || !allowed) hold();
+  // Signed: lastCmd can be later than `now`, see drive::update.
+  if ((int32_t)(now - lastCmd) > (int32_t)FAILSAFE_MS || !allowed) hold();
   for (int i = 0; i < JOINT_COUNT; i++) {
     const Joint &j = JOINTS[i];
     float p = constrain(pos[i] + rate[i] * j.dir * j.maxRate * dt, j.lo, j.hi);

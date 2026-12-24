@@ -2,7 +2,8 @@
 #pragma once
 #include <Arduino.h>
 
-enum class BattState : uint8_t { NoPack, Ok, Warn, Cutoff };
+// NoSense: no divider fitted, voltage unknown.
+enum class BattState : uint8_t { NoSense, NoPack, Ok, Warn, Cutoff };
 
 class Battery {
  public:

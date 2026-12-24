@@ -3,12 +3,14 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <ESPmDNS.h>
+#include <Update.h>
 #include <WiFi.h>
 #include "arm.h"
 #include "battery.h"
 #include "config.h"
 #include "drive.h"
 #include "index_html.h"
+#include "ota_check.h"
 #include "settings.h"
 
 namespace net {
@@ -176,6 +178,67 @@ static void onWs(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type, v
   }
 }
 
+// ---- firmware update over Wi-Fi ---------------------------------------------------
+// POST /update, multipart file, header X-Pass = the tank's Wi-Fi password. The new firmware goes
+// into the spare app slot and is only started once it has arrived whole and been verified.
+
+static OtaCheck otaCheck(FW_MARKER);
+static AsyncWebServerRequest *otaReq = nullptr;  // the one upload in progress
+static volatile bool otaBusy = false;
+static bool otaDone = false;  // new firmware in place: stay busy (no driving) until the restart
+static const char *otaError = nullptr;
+
+static void otaFail(const char *why) {
+  otaError = why;
+  Update.abort();
+  otaBusy = false;  // otaReq stays, so the rest of this upload is ignored
+}
+
+static void onUpload(AsyncWebServerRequest *r, const String &, size_t index, uint8_t *data, size_t len, bool final) {
+  if (index == 0 && !otaReq && !otaDone) {
+    otaReq = r;
+    otaError = nullptr;
+    otaCheck.reset();
+    r->onDisconnect([r]() {
+      if (otaReq != r) return;
+      otaReq = nullptr;
+      if (otaDone) return;
+      if (otaBusy) Update.abort();
+      otaBusy = false;
+    });
+    drive::Status d = drive::status();
+    if (!r->hasHeader("X-Pass") || r->header("X-Pass") != g_wifi.ap_pass) {
+      otaError = "Wrong password";
+    } else if (d.out[0] != 0 || d.out[1] != 0) {
+      otaError = "Stop the tank first";
+    } else if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+      otaError = "No room for the update";
+    } else {
+      otaBusy = true;
+      drive::stop();
+    }
+  }
+  if (otaReq != r || otaError) return;
+  bool before = otaCheck.headReady();
+  otaCheck.feed(data, len);
+  if (!before && otaCheck.headReady() && !otaCheck.isApp()) return otaFail("Not a tank firmware file (use firmware.bin)");
+  if (len && Update.write(data, len) != len) return otaFail("Writing failed");
+  if (final) {
+    if (!otaCheck.isApp()) return otaFail("Not a tank firmware file (use firmware.bin)");
+    if (!otaCheck.rightTank()) return otaFail("This firmware is for a different tank version");
+    if (!Update.end(true)) return otaFail("The file is damaged");
+    otaDone = true;
+    requestReboot(1500);
+  }
+}
+
+static void onUpdateDone(AsyncWebServerRequest *r) {
+  const char *err = otaReq != r ? "No file, or another update is running" : otaError ? otaError : otaDone ? nullptr : "Incomplete file";
+  r->send(err ? 400 : 200, "text/plain", err ? err : "Updated, restarting");
+}
+
+bool updating() { return otaBusy; }
+
 // ---- setup ----------------------------------------------------------------------
 
 static void startAp() {
@@ -239,6 +302,7 @@ void begin() {
              g_batt.volts(), g_batt.stateName(), d.us[0], d.us[1], d.failsafe, nClients);
     r->send(200, "application/json", b);
   });
+  server.on("/update", HTTP_POST, onUpdateDone, onUpload);
   server.onNotFound([](AsyncWebServerRequest *r) { r->redirect("/"); });
   server.begin();
   Serial.println(summary());

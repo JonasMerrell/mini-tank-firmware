@@ -178,7 +178,7 @@ void loop() {
 
   if ((int32_t)(now - nextTick) >= 0) {
     nextTick = now + 1000 / CONTROL_HZ;
-    bool allowed = g_batt.driveAllowed();
+    bool allowed = g_batt.driveAllowed() && !net::updating();
     drive::update(now, allowed);
     arm::update(now, allowed && g_batt.state() != BattState::Warn);
     updateLed(now);

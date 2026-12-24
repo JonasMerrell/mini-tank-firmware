@@ -15,6 +15,7 @@ String summary();           // "AP MiniTank-1A2B 192.168.4.1" etc.
 // Returns false if the message was not understood.
 bool handle(const char *json, size_t len);
 
+bool updating();  // a Wi-Fi firmware update is coming in: don't drive
 void requestReboot(uint32_t delayMs = 800);
 
 }  // namespace net

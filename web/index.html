@@ -68,7 +68,7 @@ summary{padding:12px 0;font-weight:600;cursor:pointer}
 <body>
 <header>
   <span class="dot" id="link" title="connection"></span>
-  <div class="batt"><div class="cell"><i id="bbar"></i></div><span id="bv">--.-- V</span><span id="bp" style="color:var(--dim)"></span></div>
+  <div class="batt" id="battBox"><div class="cell"><i id="bbar"></i></div><span id="bv">--.-- V</span><span id="bp" style="color:var(--dim)"></span></div>
   <div class="grow"></div>
   <div class="quick">Speed <input type="range" id="qspeed" min="10" max="100" step="5"><span id="qsv"></span></div>
   <div class="seg" id="modeSeg"><button data-m="arcade">Stick</button><button data-m="tank">Tank</button></div>
@@ -80,7 +80,7 @@ summary{padding:12px 0;font-weight:600;cursor:pointer}
   <div class="rail" id="railL" style="display:none"><div class="knob"></div><div class="lbl">LEFT</div></div>
   <div class="rail" id="railR" style="display:none"><div class="knob"></div><div class="lbl">RIGHT</div></div>
 </main>
-<footer><span id="fL">L ----</span><span id="fR">R ----</span><span id="fS">...</span></footer>
+<footer><span id="fL">L ----</span><span id="fR">R ----</span><span id="fS">...</span><span id="fP"></span></footer>
 
 <div id="sheet">
   <h2><button id="close">&larr; Drive</button> Settings <span id="dirty">&bull; unsaved</span></h2>
@@ -99,12 +99,18 @@ summary{padding:12px 0;font-weight:600;cursor:pointer}
     <div id="trims"></div>
   </details>
 
-  <details><summary>Battery</summary>
+  <details id="battSet"><summary>Battery</summary>
     <div class="row"><label>Pack voltage now</label><output id="o_bnow" style="min-width:90px"></output></div>
     <div class="row"><label for="s_warn">Warning below</label><input type="range" id="s_warn" min="60" max="76" step="1"><output id="o_warn"></output></div>
     <div class="row"><label for="s_cut">Stop driving below</label><input type="range" id="s_cut" min="56" max="72" step="1"><output id="o_cut"></output></div>
     <div class="row"><label for="bmeas">Multimeter reading (V)</label><input type="number" id="bmeas" step="0.01" min="4" max="9" inputmode="decimal"><button id="bcal">Calibrate</button></div>
     <p class="hint">Calibrate with the pack connected, measured at the pack terminals, then Save.</p>
+  </details>
+
+  <details><summary>Game controller</summary>
+    <p class="hint">Pair it with this phone in the phone's Bluetooth settings, then press any button here. The left stick drives; in Tank mode each stick runs its own track. <b>Minus / Select</b> switches between Stick and Tank. Let go of the sticks once before driving. Touching the screen controls takes over.</p>
+    <div class="row"><label>Found</label><output id="o_pad" style="flex:2;text-align:left"></output></div>
+    <div class="row"><label>Live</label><output id="o_padv" style="flex:2;text-align:left"></output></div>
   </details>
 
   <details><summary>Wi-Fi</summary>
@@ -114,6 +120,12 @@ summary{padding:12px 0;font-weight:600;cursor:pointer}
     <div class="row"><label for="w_ap">New AP password (8+, blank = keep)</label><input type="password" id="w_ap" autocomplete="off"></div>
     <p class="hint">If the home network can't be reached within ~12 s at power-up the tank falls back to its own access point.</p>
     <div class="btns"><button id="wsave">Save Wi-Fi &amp; reboot</button><button class="danger" id="reboot">Reboot</button></div>
+  </details>
+  <details><summary>Firmware update</summary>
+    <p class="hint">Choose a <b>firmware.bin</b> for this tank. It can't drive while updating. Keep it switched on and close by.</p>
+    <div class="row"><label for="u_file">File</label><input type="file" id="u_file" style="flex:2;min-width:140px"></div>
+    <div class="row"><label for="u_pass">Tank Wi-Fi password</label><input type="password" id="u_pass" autocomplete="off"></div>
+    <div class="btns"><button id="u_go">Update</button><output id="u_st"></output></div>
   </details>
   <p class="hint" id="fw"></p>
 </div>
@@ -156,11 +168,12 @@ window.addEventListener("pagehide",()=>send({t:"stop"}));
 let warned=false;
 function showStatus(){
   const v=parseFloat(st.v);
-  if(st.b==="nopack"){$("bv").textContent="USB";$("bp").textContent="no pack";$("bbar").style.width="0"}
+  const ns=st.b==="nosense";$("battBox").style.display=$("battSet").style.display=ns?"none":"";
+  if(st.b==="nopack"||ns){$("bv").textContent="USB";$("bp").textContent="no pack";$("bbar").style.width="0"}
   else{$("bv").textContent=v.toFixed(2)+" V";$("bp").textContent=st.pct+"%";
     const b=$("bbar");b.style.width=Math.max(4,st.pct)+"%";
     b.style.background=st.b==="ok"?"var(--ok)":st.b==="warn"?"var(--warn)":"var(--bad)"}
-  $("o_bnow").textContent=st.b==="nopack"?"no pack":v.toFixed(2)+" V";
+  $("o_bnow").textContent=st.b==="nopack"||ns?"no pack":v.toFixed(2)+" V";
   $("fL").textContent="L "+(st.us[0]||"off")+(st.us[0]?" µs":"");
   $("fR").textContent="R "+(st.us[1]||"off")+(st.us[1]?" µs":"");
   $("fS").textContent=st.test?"TEST":st.cal?"TRIM MODE":st.fs?"stopped":"driving";
@@ -186,7 +199,7 @@ function setMode(m){mode=m;localStorage.setItem("mode",m);
 document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 function zero(){cmd={x:0,y:0,l:0,r:0};
   const k=$("knob");k.classList.remove("held");k.style.transform="";
-  document.querySelectorAll(".rail .knob").forEach(k=>{k.classList.remove("held");k.style.transform=""});sendDrive()}
+  document.querySelectorAll(".rail .knob").forEach(k=>{k.classList.remove("held");k.style.transform=""});padOn=false;sendDrive()}
 
 // stick (arcade)
 (()=>{const pad=$("pad"),knob=$("knob");let pid=null;
@@ -210,6 +223,49 @@ function rail(el,key){const knob=el.querySelector(".knob");let pid=null;
 rail($("railL"),"l");rail($("railR"),"r");
 document.addEventListener("contextmenu",e=>e.preventDefault());
 document.addEventListener("gesturestart",e=>e.preventDefault());
+
+// ---------- game controller (paired with the phone, read through the browser) ----------
+// It only drives once its sticks have been seen centred, and again after anything that interrupts it
+// (touch, settings, page hidden, mode change), so a held or frozen stick never starts the tank.
+const DEAD=0.12,TOGGLE=8;          // standard layout: button 8 = Minus / Select
+let padOn=false,padIdx=-1,padBtn=true;
+function dead(v){const m=Math.abs(v);return m<DEAD?0:Math.sign(v)*Math.min(1,(m-DEAD)/(1-DEAD))}
+function pads(){try{return navigator.getGamepads?[...navigator.getGamepads()].filter(g=>g&&g.connected):null}catch(_){return null}}
+function padText(t){if($("fP").textContent!==t)$("fP").textContent=t}
+function showPad(){const k=(el,x,y)=>{el.style.transform=`translate(${x}px,${y}px)`};
+  if(mode==="arcade"){const R=$("pad").clientWidth/2*0.72;k($("knob"),cmd.x*R,-cmd.y*R)}
+  else for(const [id,v] of [["railL",cmd.l],["railR",cmd.r]])k($(id).querySelector(".knob"),0,-v*$(id).clientHeight*0.39)}
+function pollPad(){
+  const list=pads(),g=list&&(list.find(p=>p.index===padIdx)||list[0]);
+  if(!g||(padIdx>=0&&g.index!==padIdx)){
+    if(padIdx>=0){if(padOn)zero();toast("Controller disconnected")}
+    padOn=false;padIdx=-1;padText("");
+    if(sheetOpen){$("o_pad").textContent=list?"none yet: press a button on it":"this browser blocks controllers here: use Chrome or Safari";$("o_padv").textContent=""}
+    if(!g)return;
+  }
+  if(padIdx<0){padIdx=g.index;padBtn=true;toast("Controller connected")}
+  const std=g.mapping==="standard",a=i=>Number.isFinite(g.axes[i])?g.axes[i]:0;
+  if(sheetOpen){
+    $("o_pad").textContent=g.id+(std?"":" (unknown layout: Stick mode only)");
+    $("o_padv").textContent=g.axes.map(v=>v.toFixed(2)).join(" ")+"  buttons "+(g.buttons.map((b,i)=>b.pressed?i:"").filter(x=>x!=="").join(" ")||"-")}
+  const b=std&&!!(g.buttons[TOGGLE]&&g.buttons[TOGGLE].pressed),hit=b&&!padBtn;padBtn=b;
+  if(sheetOpen||document.hidden||document.querySelector(".knob.held")){
+    if(padOn&&mode==="tank"){                  // a finger took one rail: stop the track it isn't on
+      for(const [id,key] of [["railL","l"],["railR","r"]]){const n=$(id).querySelector(".knob");
+        if(!n.classList.contains("held")){cmd[key]=0;n.style.transform=""}}sendDrive()}
+    padOn=false;padText("controller paused");return}
+  if(hit){padOn=false;setMode(mode==="tank"?"arcade":"tank");toast(mode==="tank"?"Tank: one stick per track":"Stick: left stick drives")}
+  if(mode==="tank"&&!std){if(padOn){padOn=false;zero()}padText("controller: use Stick mode");return}
+  let c;
+  if(mode==="tank")c={x:0,y:0,l:-dead(a(1)),r:-dead(a(3))};
+  else{let x=a(0),y=-a(1);const m=Math.hypot(x,y),f=m<DEAD?0:Math.min(1,(m-DEAD)/(1-DEAD))/m;c={x:x*f,y:y*f,l:0,r:0}}
+  if(!padOn){
+    if(c.x||c.y||c.l||c.r){padText("controller: let go of the sticks");return}
+    padOn=true;padText("controller ready")}
+  const same=["x","y","l","r"].every(k=>r2(c[k])===r2(cmd[k]));
+  cmd=c;if(!same){showPad();nudge()}
+}
+setInterval(pollPad,20);
 
 // ---------- settings ----------
 let dirty=false;function setDirty(d){dirty=d;$("dirty").style.display=d?"inline":"none"}
@@ -264,6 +320,13 @@ $("bcal").onclick=()=>{const v=parseFloat($("bmeas").value);if(v>0){send({t:"bca
 $("wsave").onclick=()=>{const o={t:"wifi",ssid:$("w_ssid").value.trim(),pass:$("w_pass").value};const ap=$("w_ap").value;
   if(ap){if(ap.length<8){toast("AP password needs 8+ characters");return}o.ap_pass=ap}
   if(confirm("Save Wi-Fi and reboot the tank?"))send(o)};
+$("u_go").onclick=()=>{const f=$("u_file").files[0],o=$("u_st"),b=$("u_go");if(!f){toast("Choose a file first");return}
+  if(!confirm("Update the tank with "+f.name+"?"))return;
+  const x=new XMLHttpRequest(),d=new FormData();d.append("f",f);b.disabled=true;o.textContent="Starting…";
+  x.upload.onprogress=e=>{o.textContent=Math.round(e.loaded/e.total*100)+"%"};
+  x.onload=()=>{b.disabled=false;o.textContent=x.responseText};
+  x.onerror=()=>{b.disabled=false;o.textContent="Connection lost: the old firmware is still there unless it restarts"};
+  x.open("POST","/update");x.setRequestHeader("X-Pass",$("u_pass").value);x.send(d)};
 $("reboot").onclick=()=>{if(confirm("Reboot the tank?"))send({t:"reboot"})};
 
 setMode(mode);connect();

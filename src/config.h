@@ -4,11 +4,17 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0-servo"
+#define FW_MARKER "@minitank:c3-servo;"  // Wi-Fi updates only accept files with the same marker
 
 // ---- pins (ESP32-C3 Super Mini) --------------------------------------------
 constexpr int PIN_DRIVE_L = 5;
 constexpr int PIN_DRIVE_R = 6;
+// Jonas's servo tank has no battery divider: GPIO4 floats, so it must not be read. Set to 1 only if
+// it's wired (pack+ -> 100k -> GPIO4 -> 33k -> GND). Without it: no low-battery warning or cutoff.
+#ifndef HAS_BATT_SENSE
+#define HAS_BATT_SENSE 0
+#endif
 constexpr int PIN_BATT    = 4;   // ADC1_CH4, pack+ -> 100k -> GPIO4 -> 33k -> GND
 constexpr int PIN_LED     = 8;   // onboard blue LED
 constexpr bool LED_ACTIVE_LOW = true;

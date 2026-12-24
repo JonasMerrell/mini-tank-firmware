@@ -5,6 +5,10 @@
 Battery g_batt;
 
 void Battery::begin() {
+#if !HAS_BATT_SENSE
+  state_ = BattState::NoSense;  // PIN_BATT floats: never read it
+  return;
+#endif
   analogReadResolution(12);
   analogSetPinAttenuation(PIN_BATT, ADC_11db);  // 0..~2.5 V usable on the C3
   pinMode(PIN_BATT, INPUT);
@@ -21,6 +25,7 @@ float Battery::readPack() {
 }
 
 void Battery::update(uint32_t now) {
+  if (state_ == BattState::NoSense) return;
   if (now - lastSample_ < 20) return;
   lastSample_ = now;
   float v = readPack();
@@ -62,7 +67,7 @@ void Battery::update(uint32_t now) {
 }
 
 int Battery::percent() const {
-  if (state_ == BattState::NoPack) return -1;
+  if (state_ == BattState::NoPack || state_ == BattState::NoSense) return -1;
   // Rough resting Li-ion curve, per cell.
   static const float cell[] = {3.30f, 3.50f, 3.60f, 3.70f, 3.75f, 3.80f,
                                3.85f, 3.92f, 4.00f, 4.08f, 4.20f};
@@ -76,6 +81,7 @@ int Battery::percent() const {
 
 const char *Battery::stateName() const {
   switch (state_) {
+    case BattState::NoSense: return "nosense";
     case BattState::NoPack: return "nopack";
     case BattState::Ok: return "ok";
     case BattState::Warn: return "warn";
@@ -85,6 +91,7 @@ const char *Battery::stateName() const {
 }
 
 bool Battery::calibrate(float measured) {
+  if (state_ == BattState::NoSense) return false;
   float raw = adc_ * BATT_DIVIDER;
   if (raw < BATT_NOPACK_V || measured < 4.0f || measured > 9.0f) return false;
   float scale = measured / raw;

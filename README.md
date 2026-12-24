@@ -1,5 +1,10 @@
 # Mini Tank firmware
 
+**This is the old servo version** (two MG90D servos on GPIO5 and GPIO6, printed base v2), copied
+from version 1.0.0 (the commit this branch starts from). Changes since: failsafe timing fix, game controller through the phone (see
+../firmware/README.md, "Game controller"), and battery sensing is off (`HAS_BATT_SENSE` in src/config.h) because the divider
+isn't wired: the battery parts below don't apply, use a LiPo alarm. ../firmware is for the N20 motor versions and doesn't drive servos.
+
 ESP32-C3 Super Mini firmware for the Mini Tank base: two MG90D continuous-rotation
 servos on the tracks, driven from a phone browser over Wi-Fi. There's no app to install.
 
@@ -98,6 +103,17 @@ If you'd rather use arduino-cli: install the `esp32:esp32` core, add the AsyncTC
 ESPAsyncWebServer (ESP32Async) and ArduinoJson libraries, put the `src/` files into a
 sketch folder with `main.cpp` renamed to `mini-tank.ino`, run `python3 tools/embed_html.py`
 first, and build with `--fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc`. PlatformIO is the tested path.
+
+## Updating over Wi-Fi
+
+Works once 1.1.0 or later has been flashed over USB. Stop the tank, open the page, Settings → Firmware update, choose
+`.pio/build/c3/firmware.bin` (not a merged USB file) and enter the tank's Wi-Fi password. Or from a computer on the tank's Wi-Fi:
+
+    curl -H "X-Pass: minitank" -F f=@.pio/build/c3/firmware.bin http://192.168.4.1/update
+
+The new firmware goes into the spare slot, so a failed or interrupted upload leaves the old one running. Files for the motor
+version, damaged files and merged files are refused. Firmware that is accepted but doesn't start needs USB. Settings are kept.
+Check of the file rules: `test/host/test_ota.cpp`.
 
 ## Connecting the phone
 

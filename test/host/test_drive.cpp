@@ -39,6 +39,19 @@ int main() {
   drive::stop(); run(10); CHECK(drive::status().failsafe);
   g_set.idle_off = true; run(400); CHECK(drive::status().us[0] == 0 && g_duty[0] == 0);
   drive::tank(0.5f, 0.5f); run(10); CHECK(drive::status().us[0] > 1504);
+  // A command stamped after the loop's `now` must not trip the failsafe; a real loss still must.
+  for (uint32_t start : {g_millis, 0xFFFFFF00u, 0xFFFFFFF4u}) {             // incl. millis() wrapping
+    g_millis = start; g_set.accel = 0; g_set.max_speed = 1; g_set.idle_off = false;
+    drive::tank(1, 1); run(10); CHECK(drive::status().us[0] == 2004);
+    for (uint32_t late : {1, 2, 20}) {
+      uint32_t now = g_millis + 10; g_millis = now + late;
+      drive::tank(1, 1); drive::update(now, true);
+      CHECK(!drive::status().failsafe && drive::status().us[0] == 2004);
+    }
+    drive::tank(1, 1); run(300); CHECK(!drive::status().failsafe);
+    g_millis += 1; drive::update(g_millis, true);
+    CHECK(drive::status().failsafe && drive::status().us[0] == 1504 && drive::status().us[1] == 1500);
+  }
   printf(fails ? "%d FAILED\n" : "all drive tests passed\n", fails);
   return fails != 0;
 }
