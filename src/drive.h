@@ -1,12 +1,12 @@
-// Track drive: mixing, expo, speed limit, ramp, failsafe, trim, test/cal modes.
+// Track drive: mixing, expo, speed limit, ramp, failsafe, test mode.
 // Inputs may come from any task (WebSocket callbacks, serial); update() runs
-// in the main loop and is the only thing that touches the servo outputs.
+// in the main loop and is the only thing that touches the motor outputs.
 #pragma once
 #include <Arduino.h>
 
 namespace drive {
 
-void begin();  // outputs the stop pulse on both tracks right away
+void begin();  // motors braked, then the driver is enabled by update()
 
 // x = turn (right +), y = forward (+), both -1..1. Refreshes the failsafe.
 void arcade(float x, float y);
@@ -17,18 +17,17 @@ void keepAlive();
 // Immediate stop (disconnect, low battery...). Also ends test mode.
 void stop();
 
-// Trim mode: both servos get exactly their centre pulse while active.
-void calMode();
-// Run one track (0 = L, 1 = R) at v (-1..1, after trim/reverse) for ms.
+// Run one track (0 = L, 1 = R) at v (-1..1, after reverse) for ms.
 void test(int ch, float v, uint32_t ms);
 
-void update(uint32_t now, bool allowed);
+// packV = filtered pack voltage, used to keep the motors at or below MOTOR_MAX_V.
+void update(uint32_t now, bool allowed, float packV);
 
 struct Status {
-  int us[2];        // pulse being output (0 = pulses off)
+  int pct[2];       // motor output in % of pack voltage, signed
   float out[2];     // track command after ramp, -1..1
   bool failsafe;    // no recent control message
-  bool cal, test;
+  bool test;
 };
 Status status();
 

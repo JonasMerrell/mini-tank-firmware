@@ -1,5 +1,5 @@
-// Mini Tank firmware: ESP32-C3 Super Mini, 2 continuous-rotation drive
-// servos, phone control over Wi-Fi + WebSocket. See README.md.
+// Mini Tank firmware: ESP32-C3 Super Mini or ESP32 DevKit V1, two N20 gear
+// motors on a TB6612FNG, phone control over Wi-Fi + WebSocket. See README.md.
 #include <Arduino.h>
 #include "arm.h"
 #include "battery.h"
@@ -32,17 +32,17 @@ static void updateLed(uint32_t now) {
 
 static void printStatus() {
   drive::Status d = drive::status();
-  Serial.printf("battery %.2f V (%d%%, %s, adc %.3f V)  out L %d us R %d us  %s%s  phones %d\n",
-                g_batt.volts(), g_batt.percent(), g_batt.stateName(), g_batt.rawAdcVolts(), d.us[0],
-                d.us[1], d.failsafe ? "failsafe" : "driving", d.cal ? " trim-mode" : "",
+  Serial.printf("battery %.2f V (%d%%, %s, adc %.3f V)  out L %d%% R %d%%  %s  phones %d\n",
+                g_batt.volts(), g_batt.percent(), g_batt.stateName(), g_batt.rawAdcVolts(), d.pct[0],
+                d.pct[1], d.failsafe ? "failsafe" : "driving",
                 net::clients());
   for (int i = 0; i < 2; i++) {
     const auto &c = g_set.drive[i];
-    Serial.printf("  %c: centre %d us, deadband %d, span %d, %s\n", i ? 'R' : 'L', c.center_us,
-                  c.deadband_us, c.span_us, c.reverse ? "reversed" : "normal");
+    Serial.printf("  %c: start %d%%, power %d%%, %s\n", i ? 'R' : 'L', c.min_pct,
+                  c.power_pct, c.reverse ? "reversed" : "normal");
   }
-  Serial.printf("  max %.2f expo %.2f turn %.2f accel %.1f idle_off %d warn %.2f cut %.2f\n",
-                g_set.max_speed, g_set.expo, g_set.turn_rate, g_set.accel, g_set.idle_off,
+  Serial.printf("  max %.2f expo %.2f turn %.2f accel %.1f warn %.2f cut %.2f\n",
+                g_set.max_speed, g_set.expo, g_set.turn_rate, g_set.accel,
                 g_set.warn_v, g_set.cut_v);
   Serial.println("  " + net::summary());
 }
@@ -51,14 +51,15 @@ static void printHelp() {
   Serial.println(
       "commands:\n"
       "  status                  battery, outputs, settings\n"
-      "  trim L|R <us>           set stop pulse (e.g. trim L 1503)\n"
+      "  power L|R <50-100>      turn one side down to drive straight\n"
       "  rev L|R 0|1             reverse a track\n"
-      "  dead L|R <us>           deadband (start offset) for a track\n"
+      "  start L|R <0-50>        smallest output that still turns the track\n"
       "  test L|R <-1..1>        run one track for 1 s (needs repeated 'test' or a phone)\n"
       "  save | load | defaults  NVS settings\n"
       "  wifi <ssid> [pass]      join a home network on next boot\n"
       "  wifi off                AP only\n"
       "  appass <password>       AP password (8+ chars)\n"
+      "  name <name> | name off  AP name (up to 32 chars; off = MiniTank-XXXX)\n"
       "  reboot\n"
       "  {json}                  any WebSocket message, e.g. {\"t\":\"set\",\"cfg\":{\"max_speed\":0.5}}");
 }
@@ -90,16 +91,15 @@ static void serialCommand(String line) {
     printHelp();
   } else if (cmd == "status") {
     printStatus();
-  } else if (cmd == "trim" && side >= 0 && n == 3) {
-    g_set.drive[side].center_us = args[2].toInt();
+  } else if (cmd == "power" && side >= 0 && n == 3) {
+    g_set.drive[side].power_pct = constrain(args[2].toInt(), 50, 100);
     settingsSanitize(g_set);
-    drive::calMode();
     printStatus();
   } else if (cmd == "rev" && side >= 0 && n == 3) {
     g_set.drive[side].reverse = args[2].toInt() != 0;
     printStatus();
-  } else if (cmd == "dead" && side >= 0 && n == 3) {
-    g_set.drive[side].deadband_us = args[2].toInt();
+  } else if (cmd == "start" && side >= 0 && n == 3) {
+    g_set.drive[side].min_pct = constrain(args[2].toInt(), 0, 50);
     settingsSanitize(g_set);
     printStatus();
   } else if (cmd == "test" && side >= 0 && n == 3) {
@@ -128,6 +128,16 @@ static void serialCommand(String line) {
       wifiSave();
       Serial.println("AP password saved; reboot to apply");
     }
+  } else if (cmd == "name" && n >= 2) {
+    String s = line.substring(5);
+    s.trim();
+    if (s.length() > 32) {
+      Serial.println("up to 32 characters");
+    } else {
+      g_wifi.ap_name = s == "off" ? "" : s;
+      wifiSave();
+      Serial.println("AP name saved; reboot to apply");
+    }
   } else if (cmd == "reboot") {
     net::requestReboot(100);
   } else {
@@ -151,7 +161,7 @@ static void pollSerial() {
 // ---- main ----------------------------------------------------------------------
 
 void setup() {
-  // Servos first: stop pulse within a few ms of boot, before anything slow.
+  // Motors first: outputs defined within a few ms of boot, before anything slow.
   settingsLoad();
   drive::begin();
   arm::begin();  // no-op on the pins unless ENABLE_ARM
@@ -162,6 +172,9 @@ void setup() {
   g_batt.begin();
   delay(200);
   Serial.printf("\nMini Tank firmware %s\n", FW_VERSION);
+#if CONFIG_IDF_TARGET_ESP32
+  Serial.println("board: " BOARD_NAME);
+#endif
 
   net::begin();
   printStatus();
@@ -179,7 +192,7 @@ void loop() {
   if ((int32_t)(now - nextTick) >= 0) {
     nextTick = now + 1000 / CONTROL_HZ;
     bool allowed = g_batt.driveAllowed();
-    drive::update(now, allowed);
+    drive::update(now, allowed, g_batt.volts());
     arm::update(now, allowed && g_batt.state() != BattState::Warn);
     updateLed(now);
   }

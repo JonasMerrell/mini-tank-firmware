@@ -64,14 +64,13 @@ static void sendStatus() {
   doc["v"] = serialized(String(g_batt.volts(), 2));
   doc["pct"] = g_batt.percent();
   doc["b"] = g_batt.stateName();
-  JsonArray us = doc["us"].to<JsonArray>();
-  us.add(d.us[0]);
-  us.add(d.us[1]);
+  JsonArray pw = doc["pw"].to<JsonArray>();
+  pw.add(d.pct[0]);
+  pw.add(d.pct[1]);
   JsonArray o = doc["o"].to<JsonArray>();
   o.add(serialized(String(d.out[0], 2)));
   o.add(serialized(String(d.out[1], 2)));
   doc["fs"] = d.failsafe;
-  doc["cal"] = d.cal;
   doc["test"] = d.test;
   doc["n"] = nClients;
   if (staMode) doc["rssi"] = WiFi.RSSI();
@@ -96,8 +95,6 @@ bool handle(const char *json, size_t len) {
     drive::keepAlive();
   } else if (!strcmp(t, "stop")) {
     drive::stop();
-  } else if (!strcmp(t, "cal")) {
-    drive::calMode();
   } else if (!strcmp(t, "test")) {
     drive::test(doc["ch"] | 0, doc["v"] | 0.0f, doc["ms"] | 800);
   } else if (!strcmp(t, "arm")) {
@@ -178,14 +175,19 @@ static void onWs(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type, v
 
 // ---- setup ----------------------------------------------------------------------
 
-static void startAp() {
+static String apName() {
+  if (g_wifi.ap_name.length()) return g_wifi.ap_name;
   uint8_t mac[6];
   WiFi.macAddress(mac);
   char ssid[32];
   snprintf(ssid, sizeof(ssid), "%s%02X%02X", AP_SSID_PREFIX, mac[4], mac[5]);
-  apSsid = ssid;
+  return ssid;
+}
+
+static void startAp() {
+  apSsid = apName();
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(ssid, g_wifi.ap_pass.c_str(), 6, 0, 4);
+  WiFi.softAP(apSsid.c_str(), g_wifi.ap_pass.c_str(), 6, 0, 4);
   WiFi.setTxPower(WIFI_TX_POWER);
   staMode = false;
 }
@@ -213,13 +215,7 @@ void begin() {
   }
   if (!staMode) startAp();
   // Still compute the AP name for display even in STA mode.
-  if (staMode) {
-    uint8_t mac[6];
-    WiFi.macAddress(mac);
-    char ssid[32];
-    snprintf(ssid, sizeof(ssid), "%s%02X%02X", AP_SSID_PREFIX, mac[4], mac[5]);
-    apSsid = ssid;
-  }
+  if (staMode) apSsid = apName();
 
   if (MDNS.begin(MDNS_NAME)) MDNS.addService("http", "tcp", 80);
 
@@ -235,8 +231,8 @@ void begin() {
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *r) {
     drive::Status d = drive::status();
     char b[160];
-    snprintf(b, sizeof(b), "{\"v\":%.2f,\"b\":\"%s\",\"us\":[%d,%d],\"fs\":%d,\"n\":%d}",
-             g_batt.volts(), g_batt.stateName(), d.us[0], d.us[1], d.failsafe, nClients);
+    snprintf(b, sizeof(b), "{\"v\":%.2f,\"b\":\"%s\",\"pw\":[%d,%d],\"fs\":%d,\"n\":%d}",
+             g_batt.volts(), g_batt.stateName(), d.pct[0], d.pct[1], d.failsafe, nClients);
     r->send(200, "application/json", b);
   });
   server.onNotFound([](AsyncWebServerRequest *r) { r->redirect("/"); });
